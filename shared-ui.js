@@ -90,4 +90,18 @@
     $('export-modal').classList.add('hidden');
     TC.exportPNG((p.name.replace(/[\\/:*?"<>|]+/g, '').trim() || 'thumbnail') + '.png');
   };
+
+  // keep position sliders and number boxes in step (typed values may exceed slider caps)
+  TC.on('bgchange', () => {
+    const bg = TC.getBg(), lim = TC.getBgLimits();
+    document.querySelectorAll('[data-bgpos]').forEach(el => {
+      if (el === document.activeElement) return;
+      const ax = el.dataset.bgpos;
+      if (el.type === 'range') {
+        const m = lim[ax.toLowerCase()];
+        el.min = -m; el.max = m; el.disabled = !m;
+      }
+      el.value = bg['offset' + ax];
+    });
+  });
 })();

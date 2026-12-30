@@ -237,10 +237,9 @@ function renderBgPanel() {
     <div class="props-section-title">Size &amp; Position</div>
     <div class="prop-row"><div class="prop-label">Zoom <span class="slider-val">${Math.round(bg.zoom * 100)}%</span></div>
       <input class="prop-slider" type="range" min="0.5" max="3" step="0.01" value="${bg.zoom}" oninput="TC.setBgProp('zoom',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=Math.round(this.value*100)+'%'" onchange="TC.commitBgProp()"></div>
-    <div class="prop-row-2 prop-row">
-      <div><div class="prop-label">Position X</div><input class="prop-input" type="number" value="${bg.offsetX}" oninput="TC.setBgProp('offsetX',+this.value,{live:true})" onblur="TC.commitBgProp()"></div>
-      <div><div class="prop-label">Position Y</div><input class="prop-input" type="number" value="${bg.offsetY}" oninput="TC.setBgProp('offsetY',+this.value,{live:true})" onblur="TC.commitBgProp()"></div>
-    </div>
+    
+      <div class="prop-row"><div class="prop-label">Position X</div><input class="prop-slider" type="range" data-bgpos="X" min="${-TC.getBgLimits().x}" max="${TC.getBgLimits().x}" step="1" value="${bg.offsetX}" ${TC.getBgLimits().x ? '' : 'disabled'} oninput="TC.setBgProp('offsetX',+this.value,{live:true})" onchange="TC.commitBgProp()"><input class="prop-input" type="number" data-bgpos="X" value="${bg.offsetX}" oninput="TC.setBgProp('offsetX',+this.value,{live:true})" onblur="TC.commitBgProp()"></div>
+      <div class="prop-row"><div class="prop-label">Position Y</div><input class="prop-slider" type="range" data-bgpos="Y" min="${-TC.getBgLimits().y}" max="${TC.getBgLimits().y}" step="1" value="${bg.offsetY}" ${TC.getBgLimits().y ? '' : 'disabled'} oninput="TC.setBgProp('offsetY',+this.value,{live:true})" onchange="TC.commitBgProp()"><input class="prop-input" type="number" data-bgpos="Y" value="${bg.offsetY}" oninput="TC.setBgProp('offsetY',+this.value,{live:true})" onblur="TC.commitBgProp()"></div>
     <div class="prop-row"><div class="prop-label">Rotation <span class="slider-val">${bg.rotation}°</span></div>
       <input class="prop-slider" type="range" min="-180" max="180" value="${bg.rotation}" oninput="TC.setBgProp('rotation',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=this.value+'°'" onchange="TC.commitBgProp()"></div>
 

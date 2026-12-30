@@ -177,7 +177,7 @@
       resolveImageSrc(bg.imageSrc).then(src => {
         if (token !== bgLoadToken || !src) return;
         const img = new Image();
-        img.onload = () => { if (token !== bgLoadToken) return; bgImageObj = img; render(); };
+        img.onload = () => { if (token !== bgLoadToken) return; bgImageObj = img; render(); emit('bgchange'); };
         img.onerror = () => console.error('failed to load background image');
         img.src = src;
       });
@@ -596,6 +596,15 @@
     else scheduleAutosave();
   }
   function commitLayerProp() { captureState(); scheduleAutosave(); emit('change'); }
+
+  // How far the image can pan before its edge meets the canvas edge
+  function getBgLimits() {
+    if (!bgImageObj) return { x: 0, y: 0 };
+    const iw = bgImageObj.naturalWidth || bgImageObj.width, ih = bgImageObj.naturalHeight || bgImageObj.height;
+    const k = Math.max(W / iw, H / ih) * bg.zoom, a = bg.rotation * Math.PI / 180;
+    const c = Math.abs(Math.cos(a)), n = Math.abs(Math.sin(a));
+    return { x: Math.round(Math.abs(k * (iw * c + ih * n) - W) / 2), y: Math.round(Math.abs(k * (iw * n + ih * c) - H) / 2) };
+  }
 
   // ── BACKGROUND ────────────────────────────────────────────────
   function setBgProp(key, value, opts) {
@@ -1203,7 +1212,7 @@
     toggleVisibility, toggleLock, renameLayer, duplicateLayer, moveLayerUp, moveLayerDown, alignLayer,
     updateLayerProp, commitLayerProp,
     // background
-    setBgProp, commitBgProp, loadBgImage, clearBgImage, getBg,
+    setBgProp, commitBgProp, loadBgImage, clearBgImage, getBg, getBgLimits,
     // canvas interaction
     pointerDown, pointerMove, pointerUp, screenToCanvas, canvasToScreen,
     getBoundsRaw, hitTestTopmost,
