@@ -43,7 +43,12 @@
   let presets = [];
   let currentId = null;
   try { currentId = localStorage.getItem('tc_current_preset'); } catch (e) {}
-  function setCurrent(id) { currentId = id; try { localStorage.setItem('tc_current_preset', id || ''); } catch (e) {} }
+  // fingerprint of the canvas, to tell saved from unsaved
+  let baseline = '';
+  try { baseline = localStorage.getItem('tc_current_baseline') || ''; } catch (e) {}
+  const canvasSig = () => hashPreset({ name: '', data: serializeProject(), thumb: '' });
+  const isUnsaved = () => canvasSig() !== baseline;
+  function setCurrent(id) { currentId = id; baseline = id ? canvasSig() : ''; try { localStorage.setItem('tc_current_baseline', baseline); localStorage.setItem('tc_current_preset', id || ''); } catch (e) {} }
   function getCurrentPreset() { return presets.find(p => p.id === currentId) || null; }
 
   // ── SYNC QUEUE: one GitHub operation at a time, with visible status ──
@@ -321,6 +326,7 @@
 
   // ── RENDER ────────────────────────────────────────────────────
   function render() {
+    emit('rendered');
     if (!ctx) return;
     ctx.clearRect(0, 0, W, H);
     ctx.save();
@@ -1228,7 +1234,7 @@
     // presets
     savePresetNew, updatePreset, renamePreset, loadPreset, deletePresetLocal, getPresets,
     // export
-    exportPNG, generateThumb, resetBg, resetLayerProps, getCurrentPreset, setPresetGroup,
+    exportPNG, generateThumb, resetBg, resetLayerProps, getCurrentPreset, isUnsaved, setPresetGroup,
     getJobs: () => jobs,
     // github
     gh,

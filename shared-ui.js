@@ -104,4 +104,67 @@
       el.value = bg['offset' + ax];
     });
   });
+
+  // ── Preset status (top left) ──
+  const logo = document.querySelector('.topbar .logo');
+  const wrap = document.createElement('div');
+  wrap.style.minWidth = '0';
+  logo.replaceWith(wrap);
+  wrap.append(logo);
+  wrap.insertAdjacentHTML('beforeend', '<div id="preset-status" style="font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px"></div>');
+  document.head.insertAdjacentHTML('beforeend', '<style>.autosave-dot{display:none!important}</style>');
+  let statusTimer;
+  function showStatus() {
+    const p = TC.getCurrentPreset();
+    $('preset-status').textContent = p ? `${TC.isUnsaved() ? '● Unsaved' : '✓ Saved'} · ${p.name}` : 'No preset yet';
+  }
+  ['rendered', 'change', 'bgchange', 'presets', 'history'].forEach(ev => TC.on(ev, () => { clearTimeout(statusTimer); statusTimer = setTimeout(showStatus, 300); }));
+  setTimeout(showStatus, 300);
+
+  // ── Save and rename dialogs ──
+  function dialog(title, body, buttons) {
+    document.getElementById('dlg')?.remove();
+    document.body.insertAdjacentHTML('beforeend', `<div class="modal-bg" id="dlg"><div class="modal"><h3>${esc(title)}</h3>${body}<div class="modal-actions" style="flex-wrap:wrap"></div></div></div>`);
+    const el = $('dlg');
+    [['Cancel'], ...buttons].forEach(([label, fn], i) => {
+      const b = document.createElement('button');
+      b.className = 'btn ' + (i ? 'btn-primary' : 'btn-ghost');
+      b.textContent = label;
+      b.onclick = () => { el.remove(); if (fn) fn(el); };
+      el.querySelector('.modal-actions').append(b);
+    });
+    return el;
+  }
+  const findByName = (name, skip) => TC.getPresets().find(p => p.id !== skip && p.name.toLowerCase() === name.toLowerCase());
+
+  function saveNewDialog(typed = '') {
+    const items = TC.getPresets().map(p => `<button class="btn btn-ghost" data-copy="${esc(p.name)}" style="width:100%;margin-top:4px">${esc(p.name)}</button>`).join('');
+    const el = dialog('Save new preset', `<input class="prop-input" id="dlg-name" placeholder="Preset name" value="${esc(typed)}">
+      ${items ? `<div style="font-size:11px;color:var(--muted);margin-top:10px">Tap to copy a name</div><div style="max-height:30vh;overflow-y:auto">${items}</div>` : ''}`,
+      [['Save', () => {
+        const name = el.querySelector('#dlg-name').value.trim();
+        if (!name) { saveNewDialog(); return showToast('Enter a preset name', 'error'); }
+        const same = findByName(name);
+        if (same) return dialog(`Overwrite “${same.name}”?`, '<p>A preset with this name already exists.</p>', [['Change name', () => saveNewDialog(name)], ['Overwrite', () => TC.updatePreset(same.id)]]);
+        TC.savePresetNew(name); showToast(`✓ Saved “${name}”`, 'success');
+      }]]);
+    el.addEventListener('click', e => { const b = e.target.closest('[data-copy]'); if (b) el.querySelector('#dlg-name').value = b.dataset.copy; });
+  }
+
+  window.savePresetModal = function () {
+    const p = TC.getCurrentPreset();
+    if (!p) return saveNewDialog();
+    dialog('Save', `<p>You’re on <b>${esc(p.name)}</b>.</p>`, [['New preset', () => saveNewDialog()], ['Save to current', () => TC.updatePreset(p.id)]]);
+  };
+
+  window.renamePresetDialog = function (id) {
+    const p = TC.getPresets().find(x => x.id === id);
+    if (p._lightweight) return showToast('Load this preset from GitHub before renaming', 'error');
+    const el = dialog('Rename preset', `<input class="prop-input" id="dlg-name" value="${esc(p.name)}">`, [['Rename', () => {
+      const name = el.querySelector('#dlg-name').value.trim();
+      if (!name || name === p.name) return;
+      if (findByName(name, id)) return showToast('Another preset already has that name', 'error');
+      TC.renamePreset(id, name);
+    }]]);
+  };
 })();

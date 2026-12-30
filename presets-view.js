@@ -18,6 +18,7 @@
   </style>`);
 
   const actions = p => `
+    <button class="preset-act-btn" title="Rename" data-pv="rename" data-id="${esc(p.id)}">✎</button>
     <button class="preset-act-btn" title="Move to group" data-pv="group" data-id="${esc(p.id)}">📁</button>
     <button class="preset-act-btn" title="Update with current canvas" data-pv="update" data-id="${esc(p.id)}">↻</button>
     <button class="preset-act-btn danger" title="Delete" data-pv="delete" data-id="${esc(p.id)}">✕</button>`;
@@ -71,6 +72,7 @@
     if (pv === 'load') { TC.loadPreset(id); if (window.closeDrawer) closeDrawer(); }
     else if (pv === 'update') TC.updatePreset(id);
     else if (pv === 'delete') confirmDeletePreset(id);
+    else if (pv === 'rename') renamePresetDialog(id);
     else if (pv === 'group') groupDialog(id);
     else if (pv === 'view') { prefs.view = prefs.view === 'grid' ? 'list' : 'grid'; keep(); renderPresetsGrid(); }
     else if (pv === 'toggle') {
