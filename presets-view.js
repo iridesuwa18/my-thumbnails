@@ -42,6 +42,7 @@
       }).join('');
     }
     return `<div class="pv-bar"><button data-pv="view">${prefs.view === 'grid' ? '☰ Group list' : '▦ Grid'}</button>
+      <button data-pv="bulk">⬇ Bulk export</button>
       <select data-pv="sort" aria-label="Sort presets"><option value="recent">Newest first</option><option value="name"${prefs.sort === 'name' ? ' selected' : ''}>Name A–Z</option></select></div>${body}`;
   };
 
@@ -72,6 +73,7 @@
     if (pv === 'load') { TC.loadPreset(id); if (window.closeDrawer) closeDrawer(); }
     else if (pv === 'update') TC.updatePreset(id);
     else if (pv === 'delete') confirmDeletePreset(id);
+    else if (pv === 'bulk') bulkExportDialog();
     else if (pv === 'rename') renamePresetDialog(id);
     else if (pv === 'group') groupDialog(id);
     else if (pv === 'view') { prefs.view = prefs.view === 'grid' ? 'list' : 'grid'; keep(); renderPresetsGrid(); }

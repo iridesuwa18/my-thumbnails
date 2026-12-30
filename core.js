@@ -752,6 +752,34 @@
   }
 
   // ── EXPORT ────────────────────────────────────────────────────
+  // Renders a saved preset to a PNG data URL without touching the current canvas
+  async function renderPresetPNG(p) {
+    if (p._lightweight) throw new Error('Load from GitHub first');
+    const load = async ref => {
+      const src = await resolveImageSrc(ref);
+      if (!src) throw new Error('Image missing');
+      return new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => fail(new Error('Image failed')); i.src = src; });
+    };
+    const pBg = { color: '#1a1a2e', imageSrc: '', zoom: 1, offsetX: 0, offsetY: 0, rotation: 0, overlayColor: '#000000', overlayOpacity: 0, blur: 0, brightness: 100, contrast: 100, saturate: 100, ...p.data.bg };
+    const pImg = pBg.imageSrc ? await load(pBg.imageSrc) : null;
+    const pLayers = [];
+    for (const l of p.data.layers || []) {
+      const layer = { ...l };
+      if (l.type === 'image' && l.src) layer.imgObj = await load(l.src);
+      if (l.type === 'text' && document.fonts) await document.fonts.load(fontString(l), l.text).catch(() => {});
+      pLayers.push(layer);
+    }
+    // swap, draw and restore in one synchronous step
+    const keep = [bg, layers, bgImageObj, selected];
+    try {
+      [bg, layers, bgImageObj, selected] = [pBg, pLayers, pImg, null];
+      render();
+      return canvasEl.toDataURL('image/png');
+    } finally {
+      [bg, layers, bgImageObj, selected] = keep;
+      render();
+    }
+  }
   function exportPNG(filename) {
     const prevSel = selected; selected = null; render();
     const a = document.createElement('a');
@@ -1234,7 +1262,7 @@
     // presets
     savePresetNew, updatePreset, renamePreset, loadPreset, deletePresetLocal, getPresets,
     // export
-    exportPNG, generateThumb, resetBg, resetLayerProps, getCurrentPreset, isUnsaved, setPresetGroup,
+    renderPresetPNG, exportPNG, generateThumb, resetBg, resetLayerProps, getCurrentPreset, isUnsaved, setPresetGroup,
     getJobs: () => jobs,
     // github
     gh,

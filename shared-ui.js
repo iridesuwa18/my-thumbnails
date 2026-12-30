@@ -167,4 +167,59 @@
       TC.renamePreset(id, name);
     }]]);
   };
+
+  // ── Bulk export ──
+  const loadZip = () => window.JSZip ? Promise.resolve() : new Promise((ok, fail) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+    sc.onload = ok; sc.onerror = () => { sc.remove(); fail(new Error('Couldn’t load the ZIP tool. Check your connection.')); };
+    document.head.append(sc);
+  });
+  const download = (href, name) => { const a = document.createElement('a'); a.href = href; a.download = name; a.click(); };
+
+  window.bulkExportDialog = function () {
+    const presets = TC.getPresets();
+    const rows = presets.map(p => `<label style="display:flex;gap:8px;padding:5px 0;font-size:13px"><input type="checkbox" value="${esc(p.id)}"> ${esc(p.name)}</label>`).join('');
+    document.body.insertAdjacentHTML('beforeend', `<div class="modal-bg" id="bulk"><div class="modal"><h3>Bulk export</h3>
+      <label style="display:flex;gap:8px;font-size:13px;font-weight:700"><input type="checkbox" id="bulk-all"> Select all</label>
+      <div id="bulk-list" style="max-height:40vh;overflow-y:auto">${rows}</div>
+      <div id="bulk-status" style="font-size:12px;color:var(--muted);margin-top:8px"></div>
+      <div class="modal-actions"><button class="btn btn-ghost" id="bulk-close">Close</button><button class="btn btn-primary" id="bulk-go">Export</button></div></div></div>`);
+    const el = $('bulk'), boxes = [...el.querySelectorAll('#bulk-list input')];
+    let cancelled = false;
+    $('bulk-close').onclick = () => { cancelled = true; el.remove(); };
+    $('bulk-all').onchange = e => boxes.forEach(b => { b.checked = e.target.checked; });
+    $('bulk-go').onclick = async () => {
+      const chosen = boxes.filter(b => b.checked).map(b => presets.find(p => p.id === b.value));
+      if (!chosen.length) return showToast('Choose at least one preset', 'error');
+      const status = $('bulk-status'), go = $('bulk-go'), files = [], failed = [], used = new Set();
+      go.disabled = true;
+      try {
+        if (chosen.length > 1) await loadZip();
+        for (const [n, p] of chosen.entries()) {
+          if (cancelled) return;
+          status.textContent = `Rendering ${n + 1}/${chosen.length}: ${p.name}`;
+          try {
+            const url = await TC.renderPresetPNG(p);
+            const base = p.name.replace(/[\\/:*?"<>|]+/g, '').trim() || 'thumbnail';
+            let name = base, k = 2;
+            while (used.has(name.toLowerCase())) name = `${base}-${k++}`;
+            used.add(name.toLowerCase());
+            files.push({ name: name + '.png', url });
+          } catch (e) { failed.push(`${p.name} (${e.message})`); }
+        }
+        if (cancelled) return;
+        if (files.length === 1) download(files[0].url, files[0].name);
+        else if (files.length) {
+          const zip = new JSZip();
+          files.forEach(f => zip.file(f.name, f.url.split(',')[1], { base64: true }));
+          const href = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
+          download(href, 'thumbnails.zip');
+          setTimeout(() => URL.revokeObjectURL(href), 60000);
+        }
+        status.textContent = `Exported ${files.length} of ${chosen.length}` + (failed.length ? `. Failed: ${failed.join(', ')}` : '');
+      } catch (e) { status.textContent = e.message; }
+      go.disabled = false;
+    };
+  };
 })();
