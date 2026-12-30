@@ -16,7 +16,7 @@
   </style>`);
   document.body.insertAdjacentHTML('beforeend', `
     <button id="sync-pill" hidden></button>
-    <div id="sync-box" hidden><strong id="sync-title"></strong><progress id="sync-bar"></progress><div id="sync-list"></div></div>
+    <div id="sync-box" hidden><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><strong id="sync-title"></strong><button id="sync-close" aria-label="Close" style="background:none;border:0;color:var(--muted);font-size:16px;padding:4px 8px;cursor:pointer">✕</button></div><progress id="sync-bar"></progress><div id="sync-list"></div></div>
     <div class="modal-bg hidden" id="export-modal"><div class="modal">
       <h3>Export PNG</h3>
       <label id="ex-cur-row"><input type="radio" name="ex" value="cur"> <span id="ex-cur-name"></span></label>
@@ -30,7 +30,10 @@
     </div></div>`);
   const $ = id => document.getElementById(id);
 
-  let total = 0;
+  let total = 0, hideTimer;
+  const busy = () => TC.getJobs().some(j => j.status === 'waiting' || j.status === 'active');
+  const hideSync = () => { $('sync-box').hidden = true; if (!busy()) $('sync-pill').hidden = true; };
+  $('sync-close').onclick = hideSync;
   TC.on('jobs', () => {
     const jobs = TC.getJobs();
     const left = jobs.filter(j => j.status === 'waiting' || j.status === 'active').length;
@@ -45,6 +48,9 @@
     // open by itself once for each multi-preset run
     if (jobs.length > 1 && total <= 1) $('sync-box').hidden = false;
     total = left ? jobs.length : 0;
+    // disappear shortly after a clean finish; failures stay until closed
+    clearTimeout(hideTimer);
+    if (!left && !fail) hideTimer = setTimeout(hideSync, 4000);
   });
   $('sync-pill').onclick = () => { $('sync-box').hidden = !$('sync-box').hidden; };
 
