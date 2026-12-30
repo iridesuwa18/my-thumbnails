@@ -154,6 +154,11 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
 /* hide floating canvas controls while a drawer is open */
 body.drawer-open .zoom-bar, body.drawer-open .transform-widget { display: none !important; }
 
-/* live preview while editing: shorter drawer, canvas not dimmed */
-body.editing .drawer { height: 50dvh; max-height: 50dvh; }
-body.editing .drawer-backdrop { background: transparent; }
+/* floating position adjuster */
+.pos-panel { position: fixed; left: 0; right: 0; bottom: 0; z-index: 250; background: var(--surface); border-top: 1px solid var(--border); border-radius: 14px 14px 0 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); }
+.pos-row { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; }
+.pos-row span { width: 36px; color: var(--muted); }
+.pos-row input[type=range] { flex: 1; min-width: 0; }
+.pos-row input[type=number] { width: 72px; }
+.pos-actions { display: flex; gap: 8px; }
+.pos-actions button { flex: 1; justify-content: center; }

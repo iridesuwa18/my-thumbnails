@@ -26,21 +26,30 @@ TC.on('autosaved', () => { const d = document.querySelector('.autosave-dot .stat
 TC.on('history', ({ canUndo, canRedo }) => { document.getElementById('undo-btn').disabled = !canUndo; document.getElementById('redo-btn').disabled = !canRedo; });
 TC.on('zoom', ({ zoom }) => { document.getElementById('zoom-val').textContent = Math.round(zoom * 100) + '%'; });
 
-// Live preview: while editing, shrink the canvas area to the space above the drawer
-function fitForEdit() {
-  const editing = activeDrawer === 'edit';
-  const area = document.getElementById('canvas-area');
-  const was = document.body.classList.contains('editing');
-  if (!editing && !was) return;
-  document.body.classList.toggle('editing', editing);
-  area.style.marginBottom = '';
-  if (editing) {
-    const drawerTop = window.innerHeight - document.getElementById('drawer').offsetHeight;
-    area.style.marginBottom = Math.max(0, area.getBoundingClientRect().bottom - drawerTop) + 'px';
-  }
-  TC.zoomFit();
+// Position adjuster: drawer closes so the canvas is fully visible
+function openPosAdjust() {
+  const bg = TC.getBg(), lim = TC.getBgLimits();
+  const start = { zoom: bg.zoom, offsetX: bg.offsetX, offsetY: bg.offsetY };
+  closeDrawer();
+  document.body.classList.add('drawer-open'); // hides zoom bar and lock widget
+  const row = ax => `<div class="pos-row"><span>${ax}</span>
+    <input class="prop-slider" type="range" data-bgpos="${ax}" min="${-lim[ax.toLowerCase()]}" max="${lim[ax.toLowerCase()]}" value="${bg['offset' + ax]}" ${lim[ax.toLowerCase()] ? '' : 'disabled'} oninput="TC.setBgProp('offset${ax}',+this.value,{live:true})">
+    <input class="prop-input" type="number" data-bgpos="${ax}" value="${bg['offset' + ax]}" oninput="TC.setBgProp('offset${ax}',+this.value,{live:true})"></div>`;
+  document.body.insertAdjacentHTML('beforeend', `<div class="pos-panel" id="pos-panel">
+    <div class="pos-row"><span>Zoom</span><input class="prop-slider" type="range" min="0.5" max="3" step="0.01" value="${bg.zoom}" oninput="TC.setBgProp('zoom',+this.value,{live:true})"></div>
+    ${row('X')}${row('Y')}
+    <div class="pos-actions"><button class="btn btn-ghost" id="pos-cancel">Cancel</button><button class="btn btn-primary" id="pos-ok">OK</button></div></div>`);
+  const done = () => {
+    document.getElementById('pos-panel').remove();
+    document.body.classList.remove('drawer-open');
+    openDrawer('edit', 'bg');
+  };
+  document.getElementById('pos-ok').onclick = () => { TC.commitBgProp(); done(); };
+  document.getElementById('pos-cancel').onclick = () => {
+    Object.entries(start).forEach(([k, v]) => TC.setBgProp(k, v, { live: true }));
+    done();
+  };
 }
-window.addEventListener('resize', fitForEdit);
 
 // ── DRAWER SYSTEM ─────────────────────────────────────────────
 const DRAWERS = {
@@ -65,7 +74,6 @@ function openDrawer(name, tab) {
   document.getElementById('drawer').classList.add('show');
   document.body.classList.add('drawer-open');
   switchDrawerTab(name, tab || cfg.tabs[0].id);
-  fitForEdit();
 }
 function closeDrawer() {
   document.getElementById('drawer-backdrop').classList.remove('show');
@@ -73,7 +81,6 @@ function closeDrawer() {
   document.querySelectorAll('.mobile-nav-btn').forEach(b => b.classList.remove('active'));
   activeDrawer = null; activeDrawerTab = null;
   document.body.classList.remove('drawer-open');
-  fitForEdit();
   updateTransformWidget();
 }
 function switchDrawerTab(name, tabId) {
@@ -278,6 +285,7 @@ function renderBgPanel() {
     <div class="props-section-title">Size &amp; Position</div>
     <div class="prop-row"><div class="prop-label">Zoom <span class="slider-val">${Math.round(bg.zoom * 100)}%</span></div><input class="prop-slider" type="range" min="0.5" max="3" step="0.01" value="${bg.zoom}" oninput="TC.setBgProp('zoom',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=Math.round(this.value*100)+'%'" onchange="TC.commitBgProp()"></div>
     
+    ${bg.imageSrc ? '<button class="btn btn-primary" style="width:100%;justify-content:center;margin-bottom:10px" onclick="openPosAdjust()">✥ Adjust on canvas</button>' : ''}
       <div class="prop-row"><div class="prop-label">Position X</div><input class="prop-slider" type="range" data-bgpos="X" min="${-TC.getBgLimits().x}" max="${TC.getBgLimits().x}" step="1" value="${bg.offsetX}" ${TC.getBgLimits().x ? '' : 'disabled'} oninput="TC.setBgProp('offsetX',+this.value,{live:true})" onchange="TC.commitBgProp()"><input class="prop-input" type="number" data-bgpos="X" value="${bg.offsetX}" oninput="TC.setBgProp('offsetX',+this.value,{live:true})" onblur="TC.commitBgProp()"></div>
       <div class="prop-row"><div class="prop-label">Position Y</div><input class="prop-slider" type="range" data-bgpos="Y" min="${-TC.getBgLimits().y}" max="${TC.getBgLimits().y}" step="1" value="${bg.offsetY}" ${TC.getBgLimits().y ? '' : 'disabled'} oninput="TC.setBgProp('offsetY',+this.value,{live:true})" onchange="TC.commitBgProp()"><input class="prop-input" type="number" data-bgpos="Y" value="${bg.offsetY}" oninput="TC.setBgProp('offsetY',+this.value,{live:true})" onblur="TC.commitBgProp()"></div>
     <div class="prop-row"><div class="prop-label">Rotation <span class="slider-val">${bg.rotation}°</span></div><input class="prop-slider" type="range" min="-180" max="180" value="${bg.rotation}" oninput="TC.setBgProp('rotation',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=this.value+'°'" onchange="TC.commitBgProp()"></div>
