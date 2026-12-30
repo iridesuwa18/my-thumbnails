@@ -26,6 +26,22 @@ TC.on('autosaved', () => { const d = document.querySelector('.autosave-dot .stat
 TC.on('history', ({ canUndo, canRedo }) => { document.getElementById('undo-btn').disabled = !canUndo; document.getElementById('redo-btn').disabled = !canRedo; });
 TC.on('zoom', ({ zoom }) => { document.getElementById('zoom-val').textContent = Math.round(zoom * 100) + '%'; });
 
+// Live preview: while editing, shrink the canvas area to the space above the drawer
+function fitForEdit() {
+  const editing = activeDrawer === 'edit';
+  const area = document.getElementById('canvas-area');
+  const was = document.body.classList.contains('editing');
+  if (!editing && !was) return;
+  document.body.classList.toggle('editing', editing);
+  area.style.marginBottom = '';
+  if (editing) {
+    const drawerTop = window.innerHeight - document.getElementById('drawer').offsetHeight;
+    area.style.marginBottom = Math.max(0, area.getBoundingClientRect().bottom - drawerTop) + 'px';
+  }
+  TC.zoomFit();
+}
+window.addEventListener('resize', fitForEdit);
+
 // ── DRAWER SYSTEM ─────────────────────────────────────────────
 const DRAWERS = {
   elements: { title: 'Elements', tabs: [{ id: 'add', label: 'Add' }, { id: 'layers', label: 'Layers' }] },
@@ -49,6 +65,7 @@ function openDrawer(name, tab) {
   document.getElementById('drawer').classList.add('show');
   document.body.classList.add('drawer-open');
   switchDrawerTab(name, tab || cfg.tabs[0].id);
+  fitForEdit();
 }
 function closeDrawer() {
   document.getElementById('drawer-backdrop').classList.remove('show');
@@ -56,6 +73,7 @@ function closeDrawer() {
   document.querySelectorAll('.mobile-nav-btn').forEach(b => b.classList.remove('active'));
   activeDrawer = null; activeDrawerTab = null;
   document.body.classList.remove('drawer-open');
+  fitForEdit();
   updateTransformWidget();
 }
 function switchDrawerTab(name, tabId) {

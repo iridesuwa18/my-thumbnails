@@ -153,3 +153,7 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
 
 /* hide floating canvas controls while a drawer is open */
 body.drawer-open .zoom-bar, body.drawer-open .transform-widget { display: none !important; }
+
+/* live preview while editing: shorter drawer, canvas not dimmed */
+body.editing .drawer { height: 50dvh; max-height: 50dvh; }
+body.editing .drawer-backdrop { background: transparent; }
