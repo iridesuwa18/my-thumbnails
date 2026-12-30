@@ -167,7 +167,7 @@ function textPropsHTML(l) {
     <div class="prop-row"><div class="prop-label">Line Height <span class="slider-val">${(l.lineHeight || 1.2).toFixed(2)}</span></div>
       <input class="prop-slider" type="range" min="0.8" max="3" step="0.05" value="${l.lineHeight || 1.2}" oninput="TC.updateLayerProp('lineHeight',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=(+this.value).toFixed(2)" onchange="TC.commitLayerProp()"></div>
     <div class="prop-row"><div class="prop-label" style="margin-bottom:5px">Alignment</div>
-      <div class="pill-toggle">${['left', 'center', 'right'].map(a => `<button class="${(l.textAlign || 'left') === a ? 'active' : ''}" onclick="TC.updateLayerProp('textAlign','${a}')">${a}</button>`).join('')}</div></div>
+      <div class="pill-toggle">${['left', 'center', 'right'].map(a => `<button class="${(l.textAlign || 'left') === a ? 'active' : ''}" onclick="TC.updateLayerProp('textAlign','${a}');renderPropsPanel()">${a}</button>`).join('')}</div></div>
     <div class="props-section-title">Color &amp; Fill</div>
     <div class="prop-row"><div class="prop-label">Text Color</div>
       <div class="prop-color-row"><input class="prop-color" type="color" value="${toHex(l.color || '#fff')}" oninput="TC.updateLayerProp('color',this.value,{live:true})" onchange="TC.commitLayerProp()">
