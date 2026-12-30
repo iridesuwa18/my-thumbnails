@@ -87,15 +87,8 @@ function renderPresetsGrid() {
   const presets = TC.getPresets();
   document.getElementById('preset-sync-badge').textContent = TC.gh.connected() ? 'GitHub synced' : 'local only';
   none.style.display = presets.length ? 'none' : 'block';
-  grid.innerHTML = presets.map(p => `
-    <div class="preset-card" onclick="TC.loadPreset('${p.id}')">
-      <div class="preset-thumb" style="background-image:url('${p.thumb || ''}')"></div>
-      <div class="preset-name">${esc(p.name)}</div>
-      <div class="preset-actions">
-        <button class="preset-act-btn" title="Update with current canvas" onclick="event.stopPropagation();TC.updatePreset('${p.id}')">↻</button>
-        <button class="preset-act-btn danger" title="Delete" onclick="event.stopPropagation();confirmDeletePreset('${p.id}')">✕</button>
-      </div>
-    </div>`).join('');
+  grid.className = '';
+  grid.innerHTML = presets.length ? presetsViewHTML(presets) : '';
 }
 TC.on('presets', renderPresetsGrid);
 
@@ -150,7 +143,8 @@ function renderPropsPanel() {
       <div class="prop-label">Opacity <span class="slider-val">${l.opacity ?? 100}%</span></div>
       <input class="prop-slider" type="range" min="0" max="100" value="${l.opacity ?? 100}" oninput="TC.updateLayerProp('opacity',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=this.value+'%'" onchange="TC.commitLayerProp()">
     </div>
-    <div style="font-size:10.5px;color:var(--muted);text-align:center;margin-top:6px">Rotation &amp; size are set from the floating dial on the canvas.</div>`;
+    <div style="font-size:10.5px;color:var(--muted);text-align:center;margin-top:6px">Rotation &amp; size are set from the floating dial on the canvas.</div>
+    ${l.locked ? '' : '<button class="btn btn-ghost" style="width:100%;justify-content:center;margin-top:10px" onclick="doResetProps()">↺ Reset properties to defaults</button>'}`;
   body.innerHTML = h;
 }
 TC.on('select', renderPropsPanel);
@@ -265,9 +259,8 @@ function renderBgPanel() {
       <input class="prop-slider" type="range" min="30" max="200" value="${bg.contrast ?? 100}" oninput="TC.setBgProp('contrast',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=this.value+'%'" onchange="TC.commitBgProp()"></div>
     <div class="prop-row"><div class="prop-label">Saturation <span class="slider-val">${bg.saturate ?? 100}%</span></div>
       <input class="prop-slider" type="range" min="0" max="200" value="${bg.saturate ?? 100}" oninput="TC.setBgProp('saturate',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=this.value+'%'" onchange="TC.commitBgProp()"></div>
-    <button class="btn btn-ghost" style="width:100%;justify-content:center;margin-top:6px" onclick="resetBgAdjustments()">↺ Reset Adjustments</button>`;
+    <button class="btn btn-ghost" style="width:100%;justify-content:center;margin-top:10px" onclick="TC.resetBg();renderBgPanel()">↺ Reset background to defaults</button>`;
 }
-function resetBgAdjustments() { TC.setBgProp('blur', 0); TC.setBgProp('brightness', 100); TC.setBgProp('contrast', 100); TC.setBgProp('saturate', 100); renderBgPanel(); }
 document.getElementById('bg-upload').addEventListener('change', e => { if (e.target.files[0]) TC.loadBgImage(e.target.files[0]); setTimeout(renderBgPanel, 300); e.target.value = ''; });
 document.getElementById('img-upload').addEventListener('change', e => { if (e.target.files[0]) TC.addImage(e.target.files[0]); e.target.value = ''; });
 function triggerImageUpload() { document.getElementById('img-upload').click(); }
@@ -298,12 +291,13 @@ function renderGithubPanel() {
       <div style="color:var(--muted);margin-top:8px;font-size:10.5px">${TC.getPresets().length} preset(s) loaded locally</div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:8px">
       <button class="btn btn-ghost" style="justify-content:center" onclick="doGhLoad()">⬇ Load All</button>
-      <button class="btn btn-primary" style="justify-content:center" onclick="doGhSaveAll()">⬆ Save All</button>
+      <button class="btn btn-primary" style="justify-content:center" onclick="doGhSaveAll()">⬆ Save Changes</button>
     </div>
     <div style="font-size:10.5px;color:var(--muted);margin-bottom:12px;text-align:center">Load All replaces the local preset list · Save All pushes every local preset as its own file</div>
     <button class="btn btn-ghost" style="width:100%;justify-content:center;margin-bottom:8px" onclick="doGhRenameToNames()">🏷️ Rename Files to Match Preset Names</button>
     <button class="btn btn-ghost" style="width:100%;justify-content:center" onclick="TC.gh.disconnect();renderGithubPanel();renderPresetsGrid()">🔓 Change Credentials</button>`;
 }
+function doResetProps() { if (TC.resetLayerProps()) renderPropsPanel(); }
 async function doGhConnect() {
   const token = document.getElementById('gh-token').value.trim();
   const repo = document.getElementById('gh-repo').value.trim();
@@ -313,8 +307,8 @@ async function doGhConnect() {
   try { await TC.gh.connect(token, repo, folder); showToast('✓ GitHub connected', 'success'); renderGithubPanel(); renderPresetsGrid(); }
   catch (e) { showToast(e.message, 'error'); }
 }
-async function doGhLoad() { showToast('Loading from GitHub…', 'info'); try { await TC.gh.loadAll(); renderGithubPanel(); } catch (e) { showToast(e.message, 'error'); } }
-async function doGhSaveAll() { showToast('Saving to GitHub…', 'info'); try { await TC.gh.saveAll(); renderGithubPanel(); } catch (e) { showToast(e.message, 'error'); } }
+async function doGhLoad() { try { await TC.gh.loadAll(); renderGithubPanel(); } catch (e) { showToast(e.message, 'error'); } }
+async function doGhSaveAll() { try { await TC.gh.saveAll(); renderGithubPanel(); } catch (e) { showToast(e.message, 'error'); } }
 async function doGhRenameToNames() { showToast('Renaming preset files…', 'info'); try { await TC.gh.renameToNames(); renderGithubPanel(); } catch (e) { showToast(e.message, 'error'); } }
 
 // ── FLOATING TRANSFORM WIDGET ───────────────────────────────────

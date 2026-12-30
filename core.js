@@ -41,6 +41,52 @@
   const MAX_HISTORY = 60;
 
   let presets = [];
+  let currentId = null;
+  try { currentId = localStorage.getItem('tc_current_preset'); } catch (e) {}
+  function setCurrent(id) { currentId = id; try { localStorage.setItem('tc_current_preset', id || ''); } catch (e) {} }
+  function getCurrentPreset() { return presets.find(p => p.id === currentId) || null; }
+
+  // ── SYNC QUEUE: one GitHub operation at a time, with visible status ──
+  const jobs = [];
+  let queue = Promise.resolve();
+  const enqueue = fn => { const r = queue.then(fn); queue = r.catch(() => {}); return r; };
+  function addJob(name, verb) {
+    if (!jobs.some(j => j.status === 'waiting' || j.status === 'active')) jobs.length = 0;
+    const j = { name, verb, status: 'waiting', note: '' };
+    jobs.push(j); emit('jobs'); return j;
+  }
+  function setJob(j, status, note) { j.status = status; j.note = note || ''; emit('jobs'); }
+
+  const cleanPreset = p => Object.fromEntries(Object.entries(p).filter(([k]) => !k.startsWith('_')));
+  // Fingerprint of what matters in a preset (timestamps ignored)
+  function hashPreset(p) {
+    const s = JSON.stringify(p.group ? [p.name, p.data, p.thumb, p.group] : [p.name, p.data, p.thumb]);
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return s.length + ':' + (h >>> 0);
+  }
+
+  // Reset settings but keep the uploaded image
+  function resetBg() {
+    Object.assign(bg, { color: '#1a1a2e', zoom: 1, offsetX: 0, offsetY: 0, rotation: 0, overlayColor: '#000000', overlayOpacity: 0, blur: 0, brightness: 100, contrast: 100, saturate: 100 });
+    captureState(); syncAll(); emit('bgchange');
+  }
+  // Reset styling; keeps content, name, position and box size
+  function resetLayerProps() {
+    const l = selected; if (!l || l.locked) return false;
+    const shape = (fill, stroke) => ({ fill, stroke, strokeW: 0 });
+    const d = {
+      text: { fontSize: 80, fontFamily: 'Bebas Neue', fontWeight: '400', color: '#ffffff', letterSpacing: 0, outlineW: 4, outlineColor: '#000000', shadow: true, shadowColor: 'rgba(0,0,0,0.85)', shadowBlur: 10, shadowX: 3, shadowY: 3, textStyle: 'normal', lineHeight: 1.2, textAlign: 'left', bgFill: '#f5c518' },
+      rect: { ...shape('rgba(245,197,24,0.85)', '#000000'), radius: 0 },
+      ellipse: shape('rgba(232,67,147,0.75)', '#ffffff'),
+      triangle: shape('rgba(255,71,87,0.85)', '#000000'),
+      line: { stroke: '#f5c518', strokeW: 6 }
+    }[l.type];
+    Object.assign(l, d, { opacity: 100, rotation: 0 });
+    recalcTransformBaseline(); captureState(); syncAll(); emit('select', l);
+    return true;
+  }
+
   let ghConfig = { token: '', repo: '', folder: 'presets', imgFolder: 'img', legacyPath: 'presets.json' };
 
   // transform widget state
@@ -158,6 +204,7 @@
     layers = []; selected = null;
     bg = { color: '#1a1a2e', imageSrc: '', imageName: '', zoom: 1, offsetX: 0, offsetY: 0, rotation: 0, overlayColor: '#000000', overlayOpacity: 0, blur: 0, brightness: 100, contrast: 100, saturate: 100 };
     bgImageObj = null;
+    setCurrent(null);
     captureState(); syncAll();
   }
 
@@ -188,8 +235,8 @@
       console.error('preset local cache exceeded quota, falling back to lightweight cache', e);
       try {
         const light = presets.map(p => ({
-          id: p.id, name: p.name, thumb: p.thumb, updatedAt: p.updatedAt,
-          _slug: p._slug, _path: p._path, _sha: p._sha, _lightweight: true
+          id: p.id, name: p.name, group: p.group, thumb: p.thumb, updatedAt: p.updatedAt,
+          _slug: p._slug, _path: p._path, _sha: p._sha, _syncedHash: p._syncedHash, _lightweight: true
         }));
         localStorage.setItem('tc_presets_v2', JSON.stringify(light));
       } catch (e2) {
@@ -734,6 +781,7 @@
   function savePresetNew(name) {
     const preset = { id: 'p' + Date.now() + Math.random().toString(36).slice(2, 7), name, data: serializeProject(), thumb: generateThumb(), updatedAt: Date.now() };
     presets.unshift(preset);
+    setCurrent(preset.id);
     scheduleAutosave(); persistPresetsLocal();
     emit('presets');
     if (ghConnected()) gh.savePresetFile(preset);
@@ -742,6 +790,7 @@
   function updatePreset(id) {
     const p = presets.find(x => x.id === id); if (!p) return;
     p.data = serializeProject(); p.thumb = generateThumb(); p.updatedAt = Date.now();
+    delete p._lightweight; setCurrent(p.id);
     persistPresetsLocal();
     emit('presets');
     if (ghConnected()) gh.savePresetFile(p);
@@ -779,6 +828,7 @@
       if (ghConnected()) gh.savePresetFile(fixed);
     }
     loadProjectData(fixed.data);
+    setCurrent(id);
     emit('toast', { msg: `Loaded "${fixed.name}"`, type: 'success' });
   }
   function deletePresetLocal(id) {
@@ -787,6 +837,12 @@
     persistPresetsLocal();
     emit('presets');
     if (p && ghConnected()) gh.deletePresetFile(p);
+  }
+  function setPresetGroup(id, group) {
+    const p = presets.find(x => x.id === id); if (!p) return;
+    p.group = group;
+    persistPresetsLocal(); emit('presets');
+    if (ghConnected()) gh.savePresetFile(p);
   }
   function getPresets() { return presets; }
 
@@ -855,6 +911,7 @@
     return name;
   }
   async function ghUploadImage(dataUrl, baseName, existingNames) {
+    for (const [path, v] of ghImageCache) if (v === dataUrl) return `ghimg://${path}`;
     const ext = extFromDataUrl(dataUrl);
     const content = (dataUrl.split(',')[1]) || '';
     const filename = uniqueImageName(baseName, ext, existingNames);
@@ -949,35 +1006,50 @@
     return items.filter(i => i.type === 'file' && i.name.endsWith('.json'));
   }
 
-  async function ghLoadAll() {
+  async function ghReadBlob(sha) { // works for files over 1MB too
+    const r = await fetch(`https://api.github.com/repos/${ghConfig.repo}/git/blobs/${sha}`, { headers: ghHeaders() });
+    if (!r.ok) throw new Error('Download failed (' + r.status + ')');
+    return JSON.parse(b64decode((await r.json()).content));
+  }
+  async function ghLoadNow() {
     if (!ghConnected()) throw new Error('Configure GitHub first');
     const files = await ghListFolder();
     if (!files.length) {
       const legacy = await ghTryLoadLegacy();
-      if (legacy && legacy.length) {
-        emit('toast', { msg: `Found ${legacy.length} preset(s) in the old presets.json — migrating to individual files…`, type: 'info' });
-        await ghMigrateLegacy(legacy);
-        return legacy.length;
-      }
+      if (legacy && legacy.length) { await ghMigrateLegacy(legacy); return legacy.length; }
       emit('toast', { msg: 'No presets found in GitHub folder', type: 'error' });
       return 0;
     }
+    const items = files.map(f => {
+      const old = presets.find(p => p._path === f.path);
+      return { f, old, job: addJob(old ? old.name : f.name.replace(/\.json$/, ''), 'Loading') };
+    });
     const loaded = [];
-    for (const f of files) {
+    let failed = 0;
+    for (const { f, old, job } of items) {
+      if (old && old._sha === f.sha && !old._lightweight && old._syncedHash === hashPreset(old)) {
+        loaded.push(old); setJob(job, 'skipped', 'Up to date'); continue;
+      }
+      setJob(job, 'active');
       try {
-        const r = await fetch(f.url, { headers: ghHeaders() });
-        const json = await r.json();
-        const content = JSON.parse(b64decode(json.content));
-        loaded.push(normalizePresetShape({ ...content, _sha: json.sha, _path: f.path, _slug: f.name.replace(/\.json$/, '') }));
-      } catch (e) { console.error('failed to load preset file', f.name, e); }
+        const p = normalizePresetShape({ ...(await ghReadBlob(f.sha)), _sha: f.sha, _path: f.path, _slug: f.name.replace(/\.json$/, '') });
+        p._syncedHash = hashPreset(p);
+        job.name = p.name; loaded.push(p); setJob(job, 'done', 'Loaded');
+      } catch (e) {
+        failed++; if (old) loaded.push(old);
+        setJob(job, 'failed', e.message);
+      }
     }
+    // keep presets that were never uploaded, so loading can't wipe them
+    presets.forEach(p => { if (!p._sha && !p._path && !loaded.some(x => x.id === p.id)) loaded.push(p); });
     loaded.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
     presets = loaded;
     persistPresetsLocal();
     emit('presets');
-    emit('toast', { msg: `✓ Loaded ${presets.length} preset(s) from GitHub`, type: 'success' });
+    emit('toast', { msg: failed ? `${failed} preset(s) failed to load` : `✓ Presets loaded from GitHub`, type: failed ? 'error' : 'success' });
     return presets.length;
   }
+  const ghLoadAll = () => enqueue(ghLoadNow);
 
   async function ghTryLoadLegacy() {
     try {
@@ -993,7 +1065,7 @@
     presets = list.map(p => ({ id: p.id || ('p' + Date.now() + Math.random().toString(36).slice(2, 7)), name: p.name || 'Untitled', data: p.data || p, thumb: p.thumb || '', updatedAt: p.updatedAt || Date.now() }));
     persistPresetsLocal();
     emit('presets');
-    for (const p of presets) { await gh.savePresetFile(p); }
+    for (const p of presets.slice()) await uploadPreset(p, addJob(p.name, 'Saving'));
     emit('toast', { msg: `✓ Migrated ${presets.length} preset(s) to ${ghConfig.folder}/`, type: 'success' });
   }
 
@@ -1025,24 +1097,46 @@
     } catch (e) { return null; }
   }
 
-  async function ghSavePresetFile(p) {
-    if (!ghConnected()) return;
+  // Uploads one preset only if it differs from what GitHub has.
+  async function uploadPreset(p, job, remote) {
+    if (!presets.includes(p)) p = presets.find(x => x.id === p.id);
+    if (!p) return setJob(job, 'skipped', 'Deleted');
+    if (p._lightweight) return setJob(job, 'skipped', 'Not downloaded yet');
+    setJob(job, 'active');
     try {
-      await extractPresetImages(p); // swap embedded base64 images for ghimg:// refs, uploading to img/
-      persistPresetsLocal(); // local cache now reflects the smaller, reference-based data too
+      await extractPresetImages(p); // swap embedded base64 images for ghimg:// refs
       const path = presetFilePath(p);
+      if (remote && !remote.has(p._path || path)) { p._sha = null; p._syncedHash = null; }
+      const hash = hashPreset(p);
+      // presets cached before change tracking existed: compare with GitHub once
+      if (!p._syncedHash && p._sha && p._path === path) {
+        try { p._syncedHash = hashPreset(normalizePresetShape(await ghReadBlob(p._sha))); } catch (e) {}
+      }
+      if (p._sha && p._path === path && p._syncedHash === hash) {
+        persistPresetsLocal(); return setJob(job, 'skipped', 'No changes');
+      }
       const sha = p._sha || await ghGetFileSha(path);
-      const { _sha, _path, _slug, ...clean } = p;
-      const body = { message: `ThumbCraft: save preset "${p.name}"`, content: b64encode(JSON.stringify(clean, null, 2)) };
+      const body = { message: `ThumbCraft: save preset "${p.name}"`, content: b64encode(JSON.stringify(cleanPreset(p), null, 2)) };
       if (sha) body.sha = sha;
-      const url = `https://api.github.com/repos/${ghConfig.repo}/contents/${path}`;
-      const put = await fetch(url, { method: 'PUT', headers: ghHeaders(), body: JSON.stringify(body) });
-      if (put.ok) { const j = await put.json(); p._sha = j.content && j.content.sha; p._path = path; persistPresetsLocal(); emit('toast', { msg: `✓ Synced "${p.name}" to GitHub`, type: 'success' }); }
-      else { const err = await put.json().catch(() => ({})); emit('toast', { msg: 'GitHub save failed: ' + (err.message || put.status), type: 'error' }); }
-    } catch (e) { emit('toast', { msg: 'GitHub save error: ' + e.message, type: 'error' }); }
+      const put = await fetch(`https://api.github.com/repos/${ghConfig.repo}/contents/${path}`, { method: 'PUT', headers: ghHeaders(), body: JSON.stringify(body) });
+      const j = await put.json().catch(() => ({}));
+      if (!put.ok) throw new Error(j.message || 'Error ' + put.status);
+      p._sha = j.content && j.content.sha; p._path = path; p._syncedHash = hash;
+      persistPresetsLocal();
+      setJob(job, 'done', 'Saved');
+    } catch (e) {
+      setJob(job, 'failed', e.message);
+      emit('toast', { msg: `Couldn't save "${p.name}": ${e.message}`, type: 'error' });
+    }
+  }
+  function ghSavePresetFile(p) {
+    if (!ghConnected()) return Promise.resolve();
+    const job = addJob(p.name, 'Saving');
+    return enqueue(() => uploadPreset(p, job));
   }
 
-  async function ghDeletePresetFile(p) {
+  const ghDeletePresetFile = p => enqueue(() => ghDeleteNow(p));
+  async function ghDeleteNow(p) {
     if (!ghConnected()) return;
     try {
       const path = p._path || presetFilePath(p);
@@ -1055,8 +1149,15 @@
 
   async function ghSaveAllPresets() {
     if (!ghConnected()) throw new Error('Configure GitHub first');
-    for (const p of presets) await ghSavePresetFile(p);
-    emit('toast', { msg: `✓ Saved ${presets.length} preset(s) to GitHub`, type: 'success' });
+    const items = presets.map(p => [p, addJob(p.name, 'Saving')]);
+    return enqueue(async () => {
+      let remote;
+      try { remote = new Set((await ghListFolder()).map(f => f.path)); }
+      catch (e) { items.forEach(([, j]) => setJob(j, 'failed', e.message)); throw e; }
+      for (const [p, j] of items) await uploadPreset(p, j, remote);
+      const n = s => items.filter(([, j]) => j.status === s).length;
+      emit('toast', { msg: `Saved ${n('done')}, skipped ${n('skipped')}, failed ${n('failed')}`, type: n('failed') ? 'error' : 'success' });
+    });
   }
 
   // One-time cleanup: renames any preset files still sitting under their old
@@ -1118,7 +1219,8 @@
     // presets
     savePresetNew, updatePreset, renamePreset, loadPreset, deletePresetLocal, getPresets,
     // export
-    exportPNG, generateThumb,
+    exportPNG, generateThumb, resetBg, resetLayerProps, getCurrentPreset, setPresetGroup,
+    getJobs: () => jobs,
     // github
     gh,
     // utils exposed for UI templating

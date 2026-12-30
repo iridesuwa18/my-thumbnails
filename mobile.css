@@ -150,3 +150,6 @@ body { font-family: 'DM Sans', sans-serif; background: var(--bg); color: var(--t
 
 ::-webkit-scrollbar { width: 3px; }
 ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 9px; }
+
+/* hide floating canvas controls while a drawer is open */
+body.drawer-open .zoom-bar, body.drawer-open .transform-widget { display: none !important; }

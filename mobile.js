@@ -47,6 +47,7 @@ function openDrawer(name, tab) {
   } else tabsEl.style.display = 'none';
   document.getElementById('drawer-backdrop').classList.add('show');
   document.getElementById('drawer').classList.add('show');
+  document.body.classList.add('drawer-open');
   switchDrawerTab(name, tab || cfg.tabs[0].id);
 }
 function closeDrawer() {
@@ -54,6 +55,8 @@ function closeDrawer() {
   document.getElementById('drawer').classList.remove('show');
   document.querySelectorAll('.mobile-nav-btn').forEach(b => b.classList.remove('active'));
   activeDrawer = null; activeDrawerTab = null;
+  document.body.classList.remove('drawer-open');
+  updateTransformWidget();
 }
 function switchDrawerTab(name, tabId) {
   activeDrawerTab = tabId;
@@ -156,15 +159,7 @@ function renderPresetsGrid() {
   const presets = TC.getPresets();
   const badge = TC.gh.connected() ? 'GitHub synced' : 'local only';
   if (!presets.length) { el.innerHTML = `<div class="panel-label">Saved Presets <span class="sync-badge">${badge}</span></div><div style="color:var(--muted);font-size:12px;text-align:center;padding:30px 0;line-height:1.8">No presets yet.<br>Tap 💾 to save one.</div>`; return; }
-  el.innerHTML = `<div class="panel-label">Saved Presets <span class="sync-badge">${badge}</span></div><div class="preset-grid">` + presets.map(p => `
-    <div class="preset-card" onclick="TC.loadPreset('${p.id}');closeDrawer()">
-      <div class="preset-thumb" style="background-image:url('${p.thumb || ''}')"></div>
-      <div class="preset-name">${esc(p.name)}</div>
-      <div class="preset-actions">
-        <button class="preset-act-btn" onclick="event.stopPropagation();TC.updatePreset('${p.id}')">↻</button>
-        <button class="preset-act-btn danger" onclick="event.stopPropagation();confirmDeletePreset('${p.id}')">✕</button>
-      </div>
-    </div>`).join('') + `</div>`;
+  el.innerHTML = `<div class="panel-label">Saved Presets <span class="sync-badge">${badge}</span></div>` + presetsViewHTML(presets);
 }
 TC.on('presets', () => { if (activeDrawer === 'presets') renderPresetsGrid(); });
 
@@ -202,7 +197,8 @@ function renderPropsPanel() {
     </div>
     <div class="prop-row"><div class="prop-label">Opacity <span class="slider-val">${l.opacity ?? 100}%</span></div>
       <input class="prop-slider" type="range" min="0" max="100" value="${l.opacity ?? 100}" oninput="TC.updateLayerProp('opacity',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=this.value+'%'" onchange="TC.commitLayerProp()"></div>
-    <div style="font-size:10.5px;color:var(--muted);text-align:center;margin-top:6px">Rotation &amp; size are set from the dial on the canvas — tap the element to see it.</div>`;
+    <div style="font-size:10.5px;color:var(--muted);text-align:center;margin-top:6px">Rotation &amp; size are set from the dial on the canvas — tap the element to see it.</div>
+    ${l.locked ? '' : '<button class="btn btn-ghost" style="width:100%;justify-content:center;margin-top:10px" onclick="doResetProps()">↺ Reset properties to defaults</button>'}`;
   body.innerHTML = h;
 }
 
@@ -275,7 +271,8 @@ function renderBgPanel() {
     <div class="prop-row"><div class="prop-label">Blur <span class="slider-val">${bg.blur || 0}px</span></div><input class="prop-slider" type="range" min="0" max="20" value="${bg.blur || 0}" oninput="TC.setBgProp('blur',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=this.value+'px'" onchange="TC.commitBgProp()"></div>
     <div class="prop-row"><div class="prop-label">Brightness <span class="slider-val">${bg.brightness ?? 100}%</span></div><input class="prop-slider" type="range" min="30" max="200" value="${bg.brightness ?? 100}" oninput="TC.setBgProp('brightness',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=this.value+'%'" onchange="TC.commitBgProp()"></div>
     <div class="prop-row"><div class="prop-label">Contrast <span class="slider-val">${bg.contrast ?? 100}%</span></div><input class="prop-slider" type="range" min="30" max="200" value="${bg.contrast ?? 100}" oninput="TC.setBgProp('contrast',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=this.value+'%'" onchange="TC.commitBgProp()"></div>
-    <div class="prop-row"><div class="prop-label">Saturation <span class="slider-val">${bg.saturate ?? 100}%</span></div><input class="prop-slider" type="range" min="0" max="200" value="${bg.saturate ?? 100}" oninput="TC.setBgProp('saturate',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=this.value+'%'" onchange="TC.commitBgProp()"></div>`;
+    <div class="prop-row"><div class="prop-label">Saturation <span class="slider-val">${bg.saturate ?? 100}%</span></div><input class="prop-slider" type="range" min="0" max="200" value="${bg.saturate ?? 100}" oninput="TC.setBgProp('saturate',+this.value,{live:true});this.previousElementSibling.querySelector('.slider-val').textContent=this.value+'%'" onchange="TC.commitBgProp()"></div>
+    <button class="btn btn-ghost" style="width:100%;justify-content:center;margin-top:10px" onclick="TC.resetBg();renderBgPanel()">↺ Reset background to defaults</button>`;
 }
 document.getElementById('bg-upload').addEventListener('change', e => { if (e.target.files[0]) TC.loadBgImage(e.target.files[0]); setTimeout(renderBgPanel, 300); e.target.value = ''; });
 document.getElementById('img-upload').addEventListener('change', e => { if (e.target.files[0]) TC.addImage(e.target.files[0]); e.target.value = ''; closeDrawer(); });
@@ -302,10 +299,11 @@ function renderGithubPanel() {
       <div style="color:var(--muted);margin-top:8px">Folder</div><div style="font-weight:600">${esc(cfg.folder)}/*.json</div></div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:10px">
       <button class="btn btn-ghost" style="justify-content:center" onclick="doGhLoad()">⬇ Load All</button>
-      <button class="btn btn-primary" style="justify-content:center" onclick="doGhSaveAll()">⬆ Save All</button></div>
+      <button class="btn btn-primary" style="justify-content:center" onclick="doGhSaveAll()">⬆ Save Changes</button></div>
     <button class="btn btn-ghost" style="width:100%;justify-content:center;margin-bottom:8px" onclick="doGhRenameToNames()">🏷️ Rename Files to Match Preset Names</button>
     <button class="btn btn-ghost" style="width:100%;justify-content:center" onclick="TC.gh.disconnect();renderGithubPanel()">🔓 Change Credentials</button>`;
 }
+function doResetProps() { if (TC.resetLayerProps()) renderPropsPanel(); }
 async function doGhConnect() {
   const token = document.getElementById('gh-token').value.trim();
   const repo = document.getElementById('gh-repo').value.trim();
@@ -314,8 +312,8 @@ async function doGhConnect() {
   showToast('Verifying…', 'info');
   try { await TC.gh.connect(token, repo, folder); showToast('✓ GitHub connected', 'success'); renderGithubPanel(); } catch (e) { showToast(e.message, 'error'); }
 }
-async function doGhLoad() { showToast('Loading from GitHub…', 'info'); try { await TC.gh.loadAll(); renderGithubPanel(); } catch (e) { showToast(e.message, 'error'); } }
-async function doGhSaveAll() { showToast('Saving to GitHub…', 'info'); try { await TC.gh.saveAll(); renderGithubPanel(); } catch (e) { showToast(e.message, 'error'); } }
+async function doGhLoad() { try { await TC.gh.loadAll(); renderGithubPanel(); } catch (e) { showToast(e.message, 'error'); } }
+async function doGhSaveAll() { try { await TC.gh.saveAll(); renderGithubPanel(); } catch (e) { showToast(e.message, 'error'); } }
 async function doGhRenameToNames() { showToast('Renaming preset files…', 'info'); try { await TC.gh.renameToNames(); renderGithubPanel(); } catch (e) { showToast(e.message, 'error'); } }
 
 // ── FLOATING TRANSFORM WIDGET ───────────────────────────────────

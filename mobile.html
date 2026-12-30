@@ -16,7 +16,7 @@
     <div class="topbar-right">
       <button class="btn btn-ghost btn-icon" id="undo-btn" onclick="TC.undo()" title="Undo">↶</button>
       <button class="btn btn-ghost btn-icon" id="redo-btn" onclick="TC.redo()" title="Redo">↷</button>
-      <button class="btn btn-primary" onclick="TC.exportPNG()">⬇ Export</button>
+      <button class="btn btn-primary" onclick="askExport()">⬇ Export</button>
     </div>
   </div>
 
@@ -124,6 +124,8 @@
   <div class="toast" id="toast"></div>
 
   <script src="core.js"></script>
+  <script src="presets-view.js"></script>
   <script src="mobile.js"></script>
+  <script src="shared-ui.js"></script>
 </body>
 </html>

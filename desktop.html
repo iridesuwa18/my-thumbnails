@@ -23,7 +23,7 @@
     <div class="topbar-right">
       <span class="canvas-size-badge">1280 × 720</span>
       <button class="btn btn-ghost" onclick="savePresetModal()">💾 Save Preset</button>
-      <button class="btn btn-primary" onclick="TC.exportPNG()">⬇ Export PNG</button>
+      <button class="btn btn-primary" onclick="askExport()">⬇ Export PNG</button>
     </div>
   </div>
 
@@ -172,6 +172,8 @@
   <div class="toast" id="toast"></div>
 
   <script src="core.js"></script>
+  <script src="presets-view.js"></script>
   <script src="desktop.js"></script>
+  <script src="shared-ui.js"></script>
 </body>
 </html>
